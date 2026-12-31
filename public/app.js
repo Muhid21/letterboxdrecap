@@ -27,6 +27,8 @@
   ];
   const WEEKDAYS_SHORT = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
   const RATING_BINS = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0];
+  const TMDB_BATCH_SIZE = 15;
+  const TMDB_MAX_ITEMS = 500;
 
   const state = {
     entries: [],
@@ -34,7 +36,9 @@
     selectedYear: null,
     sourceLabel: "",
     isSample: false,
-    charts: {}
+    charts: {},
+    tmdbCache: new Map(),
+    tmdbLoading: false
   };
 
   const el = {};
@@ -49,6 +53,7 @@
     el.changeFileBtn = document.getElementById("change-file-btn");
     el.yearControl = document.getElementById("year-control");
     el.yearSelect = document.getElementById("year-select");
+    el.tmdbBtn = document.getElementById("tmdb-btn");
     el.statusBanner = document.getElementById("status-banner");
     el.dashboard = document.getElementById("dashboard");
 
@@ -73,6 +78,11 @@
 
     el.ratingsSubtitle = document.getElementById("ratings-subtitle");
     el.decadesSubtitle = document.getElementById("decades-subtitle");
+    el.tmdbSection = document.getElementById("tmdb-section");
+    el.tmdbSummarySub = document.getElementById("tmdb-summary-sub");
+    el.tmdbRuntime = document.getElementById("tmdb-runtime");
+    el.tmdbRuntimeSub = document.getElementById("tmdb-runtime-sub");
+    el.tmdbGenreList = document.getElementById("tmdb-genre-list");
     el.monthlyTableBody = document.getElementById("monthly-table-body");
 
     el.chartMonthly = document.getElementById("chart-monthly");
@@ -250,12 +260,15 @@
     state.selectedYear = years[0];
     state.isSample = Boolean(options.isSample);
     state.sourceLabel = options.sourceLabel;
+    state.tmdbCache.clear();
+    state.tmdbLoading = false;
 
     populateYearSelect();
 
     el.uploadSection.hidden = true;
     el.dashboard.hidden = false;
     el.yearControl.hidden = false;
+    el.tmdbBtn.hidden = false;
     el.changeFileBtn.hidden = false;
 
     el.datasetBadge.textContent = state.isSample ? "Datos de ejemplo anonimizados" : state.sourceLabel;
@@ -440,6 +453,7 @@
     renderHero(metrics);
     renderKpis(metrics);
     renderCharts(metrics);
+    renderTmdbSection(yearEntries);
     renderMonthlyTable(metrics);
   }
 
@@ -716,6 +730,19 @@
         scoreSpan.className = "featured-rating";
         scoreSpan.textContent = `${row.featured.rating.toFixed(1)} ★`;
         featuredTd.appendChild(scoreSpan);
+
+        const meta = state.tmdbCache.get(makeMovieKey(row.featured.name, row.featured.releaseYear));
+        if (meta && meta.found) {
+          const parts = [];
+          if (typeof meta.runtime === "number" && meta.runtime > 0) parts.push(`${meta.runtime} min`);
+          if (Array.isArray(meta.genres) && meta.genres.length > 0) parts.push(meta.genres[0]);
+          if (parts.length > 0) {
+            const extraSpan = document.createElement("span");
+            extraSpan.className = "featured-extra";
+            extraSpan.textContent = parts.join(" · ");
+            featuredTd.appendChild(extraSpan);
+          }
+        }
       } else {
         featuredTd.textContent = row.count === 0 ? "Sin visionados" : "—";
       }
@@ -725,6 +752,165 @@
     });
 
     el.monthlyTableBody.replaceChildren(fragment);
+  }
+
+  function makeMovieKey(name, year) {
+    return `${name.toLowerCase()}|${year ?? ""}`;
+  }
+
+  function collectUniquePairs(entries) {
+    const seen = new Set();
+    const pairs = [];
+    for (const entry of entries) {
+      const key = makeMovieKey(entry.name, entry.releaseYear);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      pairs.push({ name: entry.name, year: entry.releaseYear });
+      if (pairs.length >= TMDB_MAX_ITEMS) break;
+    }
+    return pairs;
+  }
+
+  function renderTmdbSection(yearEntries) {
+    let matchedEntries = 0;
+    let runtimeEntries = 0;
+    let totalMinutes = 0;
+    const genreCounts = new Map();
+
+    yearEntries.forEach((entry) => {
+      const meta = state.tmdbCache.get(makeMovieKey(entry.name, entry.releaseYear));
+      if (!meta || !meta.found) return;
+      matchedEntries += 1;
+      if (typeof meta.runtime === "number" && meta.runtime > 0) {
+        totalMinutes += meta.runtime;
+        runtimeEntries += 1;
+      }
+      if (Array.isArray(meta.genres)) {
+        meta.genres.forEach((genre) => {
+          if (typeof genre === "string" && genre) {
+            genreCounts.set(genre, (genreCounts.get(genre) || 0) + 1);
+          }
+        });
+      }
+    });
+
+    if (matchedEntries === 0) {
+      el.tmdbSection.hidden = true;
+      return;
+    }
+
+    el.tmdbSection.hidden = false;
+    el.tmdbSummarySub.textContent = `${matchedEntries} de ${yearEntries.length} visionados identificados mediante { título, año }`;
+
+    if (runtimeEntries > 0) {
+      const hours = Math.floor(totalMinutes / 60);
+      const minutes = totalMinutes % 60;
+      el.tmdbRuntime.textContent = `${hours} h ${minutes} min`;
+      el.tmdbRuntimeSub.textContent = `Basado en ${runtimeEntries} visionados con duración`;
+    } else {
+      el.tmdbRuntime.textContent = "—";
+      el.tmdbRuntimeSub.textContent = "Sin duraciones disponibles";
+    }
+
+    const topGenres = Array.from(genreCounts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 8);
+
+    const fragment = document.createDocumentFragment();
+    if (topGenres.length === 0) {
+      const li = document.createElement("li");
+      li.className = "genre-pill";
+      li.textContent = "Sin géneros disponibles";
+      fragment.appendChild(li);
+    } else {
+      topGenres.forEach(([genre, count]) => {
+        const li = document.createElement("li");
+        li.className = "genre-pill";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = genre;
+        const countSpan = document.createElement("span");
+        countSpan.className = "genre-count";
+        countSpan.textContent = String(count);
+        li.append(nameSpan, countSpan);
+        fragment.appendChild(li);
+      });
+    }
+    el.tmdbGenreList.replaceChildren(fragment);
+  }
+
+  async function enrichWithTmdb() {
+    if (state.tmdbLoading || state.selectedYear === null) return;
+
+    const yearEntries = state.entries.filter((entry) => entry.watchedYear === state.selectedYear);
+    const uniquePairs = collectUniquePairs(yearEntries);
+    const missing = uniquePairs.filter((pair) => !state.tmdbCache.has(makeMovieKey(pair.name, pair.year)));
+
+    if (missing.length === 0) {
+      renderDashboard();
+      showStatus("Las películas de este año ya están enriquecidas en caché local.", "info");
+      return;
+    }
+
+    state.tmdbLoading = true;
+    el.tmdbBtn.disabled = true;
+    const originalLabel = el.tmdbBtn.textContent;
+    let fetchedCount = 0;
+    let matchedCount = 0;
+
+    try {
+      hideStatus();
+      for (let i = 0; i < missing.length; i += TMDB_BATCH_SIZE) {
+        const batch = missing.slice(i, i + TMDB_BATCH_SIZE);
+        el.tmdbBtn.textContent = `Consultando TMDB (${Math.min(i + batch.length, missing.length)}/${missing.length})...`;
+
+        const response = await fetch("/api/meta", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(batch)
+        });
+
+        if (response.status === 404 || response.status === 503) {
+          showStatus(
+            "El enriquecimiento opcional con TMDB no está disponible en este entorno (falta /api/meta o TMDB_API_KEY). Tu resumen local sigue funcionando con normalidad.",
+            "info"
+          );
+          return;
+        }
+
+        if (response.status === 429) {
+          const retryAfter = response.headers.get("Retry-After");
+          const waitText = retryAfter ? ` Inténtalo de nuevo en ~${retryAfter} s.` : " Inténtalo de nuevo en unos segundos.";
+          showStatus(`Límite de solicitudes alcanzado al consultar TMDB.${waitText}`, "info");
+          return;
+        }
+
+        if (!response.ok) {
+          showStatus("No se pudo completar el enriquecimiento con TMDB en este momento. Tus datos locales no se han visto afectados.", "info");
+          return;
+        }
+
+        const data = await response.json();
+        const results = Array.isArray(data.results) ? data.results : [];
+        results.forEach((meta) => {
+          if (!meta || typeof meta.key !== "string") return;
+          state.tmdbCache.set(meta.key, meta);
+          fetchedCount += 1;
+          if (meta.found) matchedCount += 1;
+        });
+      }
+
+      showStatus(`TMDB listo: ${matchedCount} de ${fetchedCount} títulos identificados.`, "info");
+    } catch {
+      showStatus(
+        "No se pudo conectar con /api/meta. Si abriste index.html directamente, el enriquecimiento opcional solo funciona vía Cloudflare Pages / Wrangler.",
+        "info"
+      );
+    } finally {
+      state.tmdbLoading = false;
+      el.tmdbBtn.disabled = false;
+      el.tmdbBtn.textContent = originalLabel;
+      renderDashboard();
+    }
   }
 
   function buildSampleData() {
@@ -830,6 +1016,7 @@
       loadSampleDataset();
     });
 
+    el.tmdbBtn.addEventListener("click", enrichWithTmdb);
     el.sampleBtn.addEventListener("click", loadSampleDataset);
 
     el.changeFileBtn.addEventListener("click", () => {

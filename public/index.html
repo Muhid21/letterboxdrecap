@@ -32,6 +32,9 @@
           <span class="control-label">Año</span>
           <select id="year-select" aria-label="Filtrar por año"></select>
         </div>
+        <button id="tmdb-btn" type="button" class="btn btn-secondary" hidden>
+          Enriquecer con TMDB
+        </button>
         <button id="sample-btn" type="button" class="btn btn-secondary">
           Probar con datos de ejemplo
         </button>
@@ -180,6 +183,27 @@
               <canvas id="chart-weekdays" aria-label="Gráfica de películas por día de la semana" role="img"></canvas>
             </div>
           </article>
+        </section>
+
+        <section id="tmdb-section" class="tmdb-section card" hidden aria-label="Metadatos opcionales de TMDB">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Contexto de TMDB</h3>
+              <p id="tmdb-summary-sub" class="card-subtitle">Duración y géneros obtenidos solo con pares { título, año }</p>
+            </div>
+            <span class="legend-chip chip-blue">Opcional</span>
+          </div>
+          <div class="tmdb-grid">
+            <div class="tmdb-stat">
+              <span class="kpi-label">Tiempo total estimado</span>
+              <strong id="tmdb-runtime" class="tmdb-runtime-value">—</strong>
+              <span id="tmdb-runtime-sub" class="kpi-sub">—</span>
+            </div>
+            <div class="tmdb-genres">
+              <span class="kpi-label">Géneros más vistos</span>
+              <ul id="tmdb-genre-list" class="genre-list"></ul>
+            </div>
+          </div>
         </section>
 
         <section class="table-card card" aria-label="Resumen mes a mes">
