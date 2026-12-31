@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Resumen anual editorial de tu diary.csv de Letterboxd, procesado 100% en tu navegador.">
+  <meta name="referrer" content="no-referrer">
+  <title>Letterboxd Recap — Tu año de cine, en privado</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="site-header">
+      <div class="brand">
+        <span class="brand-dots" aria-hidden="true">
+          <span class="dot dot-orange"></span>
+          <span class="dot dot-green"></span>
+          <span class="dot dot-blue"></span>
+        </span>
+        <div>
+          <h1 class="brand-title">Letterboxd Recap</h1>
+          <p class="brand-subtitle">Tu año de cine, procesado 100% en local</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div id="year-control" class="year-control" hidden>
+          <label for="year-select" class="sr-only">Seleccionar año</label>
+          <span class="control-label">Año</span>
+          <select id="year-select" aria-label="Filtrar por año"></select>
+        </div>
+        <button id="sample-btn" type="button" class="btn btn-secondary">
+          Probar con datos de ejemplo
+        </button>
+        <button id="change-file-btn" type="button" class="btn btn-ghost" hidden>
+          Cambiar CSV
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section id="upload-section" class="upload-section" aria-label="Cargar archivo diary.csv">
+        <div id="drop-zone" class="drop-zone" role="button" tabindex="0" aria-describedby="upload-hint">
+          <div class="drop-zone-icon" aria-hidden="true">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 16V4"></path>
+              <path d="m7 9 5-5 5 5"></path>
+              <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path>
+            </svg>
+          </div>
+          <h2 class="drop-zone-title">Arrastra tu <code>diary.csv</code> aquí</h2>
+          <p id="upload-hint" class="drop-zone-text">
+            O haz clic para seleccionarlo desde tu equipo. Puedes obtenerlo en
+            Letterboxd → Ajustes → Importar y exportar → Exportar tus datos.
+          </p>
+          <div class="drop-zone-actions">
+            <button id="browse-btn" type="button" class="btn btn-primary">
+              Seleccionar archivo
+            </button>
+            <button id="sample-cta-btn" type="button" class="btn btn-secondary">
+              Ver ejemplo anonimizado
+            </button>
+          </div>
+          <input id="file-input" type="file" accept=".csv,text/csv" hidden>
+        </div>
+
+        <p class="privacy-note">
+          <span class="privacy-badge">Privacidad</span>
+          El archivo se lee exclusivamente en la memoria de tu navegador con Papa Parse.
+          No se sube a ningún servidor ni se guarda en registros.
+        </p>
+      </section>
+
+      <div id="status-banner" class="status-banner" role="alert" hidden></div>
+
+      <section id="dashboard" class="dashboard" hidden aria-live="polite">
+        <div class="recap-hero card">
+          <div class="recap-hero-main">
+            <span id="dataset-badge" class="dataset-badge">Datos locales</span>
+            <h2 id="recap-heading" class="recap-heading">Resumen</h2>
+            <p id="recap-meta" class="recap-meta"></p>
+          </div>
+          <div class="recap-hero-highlight">
+            <span class="highlight-label">Mejor mes</span>
+            <span id="hero-best-month" class="highlight-value">—</span>
+            <span id="hero-best-month-sub" class="highlight-sub"></span>
+          </div>
+        </div>
+
+        <section class="kpi-grid" aria-label="Indicadores principales">
+          <article class="kpi-card card accent-green">
+            <span class="kpi-label">Películas vistas</span>
+            <strong id="kpi-total" class="kpi-value">0</strong>
+            <span id="kpi-total-sub" class="kpi-sub">—</span>
+          </article>
+
+          <article class="kpi-card card accent-orange">
+            <span class="kpi-label">Nota media</span>
+            <strong id="kpi-avg" class="kpi-value">—</strong>
+            <span id="kpi-avg-sub" class="kpi-sub">—</span>
+          </article>
+
+          <article class="kpi-card card accent-blue">
+            <span class="kpi-label">Revisionados</span>
+            <strong id="kpi-rewatches" class="kpi-value">0</strong>
+            <span id="kpi-rewatches-sub" class="kpi-sub">—</span>
+          </article>
+
+          <article class="kpi-card card accent-green">
+            <span class="kpi-label">Días activos</span>
+            <strong id="kpi-active-days" class="kpi-value">0</strong>
+            <span id="kpi-active-days-sub" class="kpi-sub">—</span>
+          </article>
+
+          <article class="kpi-card card accent-blue">
+            <span class="kpi-label">Racha máxima</span>
+            <strong id="kpi-streak" class="kpi-value">0 días</strong>
+            <span id="kpi-streak-sub" class="kpi-sub">—</span>
+          </article>
+
+          <article class="kpi-card card accent-orange">
+            <span class="kpi-label">Día pico (maratón)</span>
+            <strong id="kpi-peak-day" class="kpi-value">0</strong>
+            <span id="kpi-peak-day-sub" class="kpi-sub">—</span>
+          </article>
+        </section>
+
+        <section class="charts-grid" aria-label="Gráficas interactivas">
+          <article class="chart-card card chart-wide">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Ritmo mensual</h3>
+                <p class="card-subtitle">Películas vistas por mes</p>
+              </div>
+              <span class="legend-chip chip-green">Visionados</span>
+            </div>
+            <div class="chart-container">
+              <canvas id="chart-monthly" aria-label="Gráfica de ritmo mensual" role="img"></canvas>
+            </div>
+          </article>
+
+          <article class="chart-card card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Distribución de notas</h3>
+                <p id="ratings-subtitle" class="card-subtitle">De 0.5 a 5.0 estrellas</p>
+              </div>
+              <span class="legend-chip chip-orange">Notas</span>
+            </div>
+            <div class="chart-container">
+              <canvas id="chart-ratings" aria-label="Gráfica de distribución de notas" role="img"></canvas>
+            </div>
+          </article>
+
+          <article class="chart-card card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Películas por década</h3>
+                <p id="decades-subtitle" class="card-subtitle">Según año de estreno</p>
+              </div>
+              <span class="legend-chip chip-blue">Décadas</span>
+            </div>
+            <div class="chart-container">
+              <canvas id="chart-decades" aria-label="Gráfica de películas por década" role="img"></canvas>
+            </div>
+          </article>
+
+          <article class="chart-card card chart-wide">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Por día de la semana</h3>
+                <p class="card-subtitle">Cuándo ves más cine (lunes a domingo)</p>
+              </div>
+              <span class="legend-chip chip-green">Hábitos</span>
+            </div>
+            <div class="chart-container chart-container-short">
+              <canvas id="chart-weekdays" aria-label="Gráfica de películas por día de la semana" role="img"></canvas>
+            </div>
+          </article>
+        </section>
+
+        <section class="table-card card" aria-label="Resumen mes a mes">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Resumen mes a mes</h3>
+              <p class="card-subtitle">Película destacada: última vista con la máxima nota del mes</p>
+            </div>
+          </div>
+          <div class="table-wrapper">
+            <table class="summary-table">
+              <thead>
+                <tr>
+                  <th scope="col">Mes</th>
+                  <th scope="col" class="num-col">Pelis</th>
+                  <th scope="col" class="num-col">Media</th>
+                  <th scope="col">Película destacada</th>
+                </tr>
+              </thead>
+              <tbody id="monthly-table-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>
+        Todo el cálculo ocurre en tu navegador. Ningún dato sale de tu dispositivo.
+      </p>
+    </footer>
+  </div>
+</body>
+</html>

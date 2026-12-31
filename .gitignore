@@ -1,0 +1,14 @@
+# Datos personales y exportaciones de Letterboxd
+*.csv
+diary.csv
+
+# Variables de entorno y secretos locales
+.env
+.env.*
+.dev.vars
+tmdb_cache.json
+
+# Dependencias, build local de Cloudflare y sistema
+node_modules/
+.wrangler/
+.DS_Store
